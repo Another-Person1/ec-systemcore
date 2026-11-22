@@ -73,8 +73,10 @@ Limelight OS). The package ships the `ec_master` and `ec_generic` kernel modules
 ```sh
 bash systemcore/build.sh beta         # on x86-64 Ubuntu 24.04
 bash -n systemcore/build.sh
-sh -n systemcore/control/preinst systemcore/control/postinst \
-      systemcore/control/prerm systemcore/control/postrm systemcore/ethercat-wait-device
+for f in systemcore/control/preinst systemcore/control/postinst \
+         systemcore/control/prerm systemcore/control/postrm systemcore/ethercat-wait-device; do
+    sh -n "$f"    # sh -n checks only its first file argument
+done
 ```
 
 ## Reporting

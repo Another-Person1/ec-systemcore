@@ -7,6 +7,11 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $out = Join-Path $repo 'dist'
 $dockerfile = Join-Path $PSScriptRoot 'Dockerfile'
+$osType = & docker info --format '{{.OSType}}'
+if ($LASTEXITCODE -ne 0) { throw 'docker info failed; is Docker Desktop running?' }
+if ("$osType".Trim() -ne 'linux') {
+    throw "Docker is using $osType containers; switch Docker Desktop to Linux containers."
+}
 & docker build --tag ec-systemcore-build --file "$dockerfile" "$PSScriptRoot"
 if ($LASTEXITCODE -ne 0) { throw "docker build failed ($LASTEXITCODE)" }
 New-Item -ItemType Directory -Force -Path $out | Out-Null

@@ -1,4 +1,9 @@
 #!/bin/sh
+# Repeats the preinst check in case the package manager skips preinst.
+if [ "$(uname -r)" != '@KREL@' ]; then
+    echo 'ethercat-igh requires kernel @KREL@; install the package matching this OS release.' >&2
+    exit 1
+fi
 depmod -a '@KREL@' || exit 1
 udevadm control --reload || true
 systemctl daemon-reload || exit 1

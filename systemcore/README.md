@@ -7,7 +7,11 @@ aarch64, Limelight OS), using only the generic Ethernet driver (`ec_generic`).
 EtherCAT outputs are **NOT tied to FRC enable/disable, brownout or comms loss**.
 Provide appropriate application and hardware safety behavior.
 There is one IPK per hardware variant and OS release; rebuild after every OS
-update. Installation checks the exact kernel release and refuses a loaded master.
+update. `preinst` refuses a kernel release other than the one the modules were
+built for, and refuses to install while the master is loaded. It has not been
+confirmed that the web UI's package manager runs `preinst`, so `postinst` repeats
+the kernel check. Alpha and beta of the same OS release share a kernel release, so
+this check does not catch installing the wrong variant.
 
 > [!NOTE]
 > The package deliberately has no actuator control and no heartbeat. It is intended
@@ -78,13 +82,16 @@ granted to group `systemcore` through udev.
 
 The package installs `/usr/sbin/ethercat-wait-device` and the drop-in
 `/etc/systemd/system/ethercat.service.d/10-systemcore.conf`. Before starting,
-the helper reads `/etc/ethercat.conf` and waits up to 30 seconds for
-`MASTER0_DEVICE` to appear in `/sys/class/net`, matching an interface name or
-a MAC address without regard to MAC letter case. Set `ETHERCAT_WAIT_SECONDS`
-in `/etc/ethercat.conf` to override the wait (a non-negative integer).
-The drop-in sets `TimeoutStartSec=60` for the whole service startup; allow time
-for the remaining startup steps when choosing a wait. An empty `MASTER0_DEVICE`
-is left for `ethercatctl` to diagnose.
+the helper reads `/etc/ethercat.conf` and waits up to 30 seconds for every
+configured `MASTER<n>_DEVICE` and `MASTER<n>_BACKUP` to appear in
+`/sys/class/net`. It matches an interface name or a MAC address (ignoring the
+MAC's letter case) and stops at the first empty `MASTER<n>_DEVICE`, as
+`ethercatctl` does. This matters because `ec_generic` only uses adapters that
+already exist when it loads. Set `ETHERCAT_WAIT_SECONDS` in `/etc/ethercat.conf`
+to override the wait (an integer from 0 to 86400). The drop-in sets
+`TimeoutStartSec=60` for the whole service startup; allow time for the remaining
+startup steps when choosing a wait, and raise both for a longer wait. An empty
+`MASTER0_DEVICE` is left for `ethercatctl` to diagnose.
 
 ```sh
 systemctl enable --now ethercat.service

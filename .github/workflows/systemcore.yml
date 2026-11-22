@@ -22,6 +22,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - name: Static checks
+        run: |
+          bash -n systemcore/build.sh
+          # sh -n checks only its first file, so check each one separately.
+          for script in systemcore/control/preinst systemcore/control/postinst \
+              systemcore/control/prerm systemcore/control/postrm \
+              systemcore/ethercat-wait-device; do
+            sh -n "$script"
+          done
+          if git ls-files -z systemcore | xargs -0 grep -lI $'\r'; then
+            echo 'Files listed above under systemcore/ have CRLF line endings.' >&2
+            exit 1
+          fi
       - name: Install build dependencies
         run: |
           sudo apt-get update
