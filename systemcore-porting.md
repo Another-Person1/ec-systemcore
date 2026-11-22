@@ -395,21 +395,24 @@ cache=${SC_CACHE:-$HOME/.cache/systemcore-sdk}/$variant/$tag
 work=$(mktemp -d); stage=$work/stage; ctl=$work/control
 mkdir -p "$cache" "$stage" "$ctl"
 
-fetch() {  # fetch <asset> <sha256> <dest dir>; verified download, extracted once
-    local a=$1 sha=$2 dest=$3
-    [[ -f $dest/.complete ]] && return
+fetch() {  # fetch <asset> <sha256> <dest dir>; verified download, extracted once per pinned hash
+    local a=$1 sha=$2 dest=$3 r
+    # The marker holds the hash, so changing a pin re-downloads instead of reusing the old tree.
+    [[ -f $dest/.complete && $(< "$dest/.complete") == "$sha" ]] && return
     curl -fL --retry 3 -o "$cache/$a.tmp" \
         "https://github.com/LimelightVision/systemcore-os-public/releases/download/$tag/$a"
     printf '%s  %s\n' "$sha" "$cache/$a.tmp" | sha256sum -c -
     rm -rf "$dest"; mkdir -p "$dest"; tar -xf "$cache/$a.tmp" -C "$dest"; rm "$cache/$a.tmp"
+    r=$(find "$dest" -name relocate-sdk.sh -type f)   # present in the toolchain only
+    [[ -z $r ]] || (cd "$(dirname "$r")" && ./relocate-sdk.sh)
+    printf '%s\n' "$sha" > "$dest/.complete"          # written last, after everything succeeded
 }
 fetch "$(pin TOOLCHAIN)" "$(pin TOOLCHAIN_SHA256)" "$cache/toolchain"
 sdk=$(dirname "$(find "$cache/toolchain" -name relocate-sdk.sh -type f)")
-[[ -f $cache/toolchain/.complete ]] || { (cd "$sdk" && ./relocate-sdk.sh); touch "$cache/toolchain/.complete"; }
 export CROSS_COMPILE="$sdk/bin/aarch64-buildroot-linux-gnu-" PATH="$sdk/bin:$PATH"
 
 # Kernel modules only:
-# fetch "$(pin KERNEL)" "$(pin KERNEL_SHA256)" "$cache/kernel"; touch "$cache/kernel/.complete"
+# fetch "$(pin KERNEL)" "$(pin KERNEL_SHA256)" "$cache/kernel"
 # rel=$(find "$cache/kernel" -path '*/include/config/kernel.release'); KDIR=${rel%/include/config/kernel.release}
 # KREL=$(cat "$rel")
 # make -C "$KDIR" M="$PWD/module" ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" modules
@@ -528,14 +531,15 @@ jobs:
       matrix:
         variant: [alpha, beta]
     steps:
-      - uses: actions/checkout@v7
+      # Pin actions to full commit SHAs from the official github.com/actions repositories.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential bc bison flex \
             libssl-dev libelf-dev libncurses-dev rsync cpio kmod autoconf automake libtool \
             pkg-config cmake curl xz-utils file
       - run: bash packaging/build.sh ${{ matrix.variant }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ipk-${{ matrix.variant }}
           path: dist/*.ipk

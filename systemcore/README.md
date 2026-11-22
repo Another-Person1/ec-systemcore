@@ -9,6 +9,25 @@ Provide appropriate application and hardware safety behavior.
 There is one IPK per hardware variant and OS release; rebuild after every OS
 update. Installation checks the exact kernel release and refuses a loaded master.
 
+> [!NOTE]
+> The package deliberately has no actuator control and no heartbeat. It is intended
+> for competition use as long as it is not used to control actuators and the rest of
+> the current season's FRC Game Manual is followed. Check the current manual and other official sources during the season.
+
+## Status: working proof of concept
+
+On 2026-11-21 the beta IPK was tested on a physical Systemcore (beta OS image,
+release 18) with a Realtek USB Ethernet adapter. The web UI installed the IPK,
+`ec_master` and `ec_generic` loaded, and `ethercat.service` started. `ethercat master`
+reported the adapter attached as the main device.
+
+Two separate buses also work. With two Realtek USB Ethernet adapters configured as
+`MASTER0_DEVICE` and `MASTER1_DEVICE`, `ethercat master` showed Master0 and Master1,
+each with its own adapter attached.
+
+Not yet tested: EtherCAT slaves on the bus (`ethercat slaves`), the redundant ring
+(`MASTER0_BACKUP`), and the alpha IPK on hardware.
+
 ## Build locally
 
 With Docker Desktop using Linux containers on an x86-64 host and PowerShell 7:

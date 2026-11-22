@@ -30,7 +30,9 @@ Limelight OS). The package ships the `ec_master` and `ec_generic` kernel modules
 - Installing the package must not start or enable anything. The user picks a dedicated
   wired interface in `/etc/ethercat.conf`; never default to the robot network interface.
 - EtherCAT outputs are not tied to FRC enable/disable, brownout or comms loss. Do not claim
-  FRC safety integration or competition legality.
+  FRC safety integration. The package deliberately has no actuator control or heartbeat.
+  The only allowed statement about competition use is the conditional one in
+  `systemcore/README.md`: not for controlling actuators, and subject to the current Game Manual.
 
 ## Layout
 
@@ -85,4 +87,14 @@ Keep these evidence levels separate when describing results:
    modules load, service starts, `ethercat master` / `ethercat slaves` work.
 
 As of 2026-11-12, levels 1 and 2 are done for release 18 (alpha and beta, kernel
-`6.12.112-v8-16k`), both locally in Docker and in GitHub Actions. Level 3 has not been done.
+`6.12.112-v8-16k`), both locally in Docker and in GitHub Actions.
+
+As of 2026-11-21, level 3 is partly done for the beta IPK on a physical Systemcore (beta OS image, release 18) with a USB
+Ethernet adapter (Realtek, interface `ethadapt0`). The web UI accepted the IPK. `ec_master`
+and `ec_generic` load (`dmesg` shows master 1.6.13 at `92178aa`, the adapter accepted as main
+device for master 0, and the EtherCAT-IDLE thread started). `ethercat.service` starts, and
+`ethercat master` reports the device as attached. A second setup with two separate buses
+also works. Two Realtek USB Ethernet adapters were used: `ethadapt0` as `MASTER0_DEVICE` and
+`ethadapt1` as `MASTER1_DEVICE`, both listed in `UPDOWN_INTERFACES`. `ethercat master` shows
+Master0 and Master1, each with its adapter attached as main device. Not yet tested: link up
+with EtherCAT slaves connected, `ethercat slaves`, and the redundant ring (`MASTER0_BACKUP`).
