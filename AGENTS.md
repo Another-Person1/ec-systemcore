@@ -14,7 +14,7 @@ Limelight OS). The package ships the `ec_master` and `ec_generic` kernel modules
 ## Rules
 
 - Do not modify upstream sources, `Kbuild.in`, `Makefile.am`, `configure.ac` or `script/`.
-  All Systemcore work lives in `systemcore/`, `.github/workflows/systemcore.yml`,
+  All Systemcore work lives in `systemcore/`, `vendordep/`, `.github/workflows/systemcore.yml`,
   `systemcore-porting.md` and this file.
 - Files under `systemcore/` must have LF line endings (enforced by `.gitattributes`).
   Scripts that run on the target (`control/*`, `ethercat-wait-device`) are POSIX `sh`;
@@ -45,6 +45,7 @@ Limelight OS). The package ships the `ec_master` and `ec_generic` kernel modules
 | `systemcore/Dockerfile`, `docker-build.ps1` | Local build on Windows through Docker Desktop |
 | `.github/workflows/systemcore.yml` | Builds both variants and uploads the IPKs |
 | `systemcore-porting.md` | Generic, project-independent guide to building IPKs for Systemcore; keep it free of references to this repository |
+| `vendordep/` | WPILib Java vendordep: Java + JNI wrapper over libethercat; depends on the installed .ipk |
 
 ## How the build works (things that are easy to break)
 

@@ -1,0 +1,109 @@
+plugins {
+  id 'cpp'
+  id 'java'
+  id 'org.wpilib.WPILibRepositoriesPlugin' version '2027.0.0'
+  id 'org.wpilib.NativeUtils' version '2027.14.3'
+  id 'org.wpilib.GradleJni' version '2027.0.0'
+  id 'org.wpilib.GradleVsCode' version '2027.0.0'
+}
+
+// WPILib Version
+ext.wpilibVersion = "2027.+"
+
+repositories {
+  mavenCentral()
+}
+if (project.hasProperty('releaseMode')) {
+  wpilibRepositories.addAllReleaseRepositories(project)
+} else {
+  wpilibRepositories.addAllDevelopmentRepositories(project)
+}
+
+var javaVersion = 25
+
+// Apply C++ configuration
+apply from: 'config.gradle'
+
+// This vendordep is Java + JNI only. The Java library talks to libethercat
+// exclusively through the EtherCATDriver JNI library, which dlopen()s
+// libethercat.so.1 at runtime, so no WPILib java dependencies are needed here.
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.1'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Set up java tests
+test {
+    useJUnitPlatform()
+    testLogging {
+        events "failed"
+        exceptionFormat = "full"
+    }
+}
+
+if (project.hasProperty('onlylinuxarm64') || project.hasProperty('onlywindowsarm64') || project.hasProperty('onlylinuxsystemcore')) {
+    test.enabled = false
+}
+
+tasks.withType(JavaCompile) {
+    options.compilerArgs.add '-XDstringConcat=inline'
+    options.encoding = 'UTF-8'
+    options.release = javaVersion
+}
+
+// Set up Javadocs to link back to WPILib docs
+javadoc {
+    options {
+        links "https://docs.oracle.com/en/java/javase/$javaVersion/docs/api/", 'https://github.wpilib.org/allwpilib/docs/release/java/'
+    }
+}
+
+// Set up exports properly
+nativeUtils {
+  privateExportsConfigs {
+    // Only export explicit symbols from driver library
+    EtherCATDriver {
+      exportsFile = project.file("src/main/driver/symbols.txt")
+    }
+  }
+}
+
+model {
+  components {
+    EtherCATDriver(JniNativeLibrarySpec) {
+      enableCheckTask true
+      javaCompileTasks << compileJava
+      jniCrossCompileOptions << JniCrossCompileOptions(nativeUtils.wpi.platforms.systemcore)
+      // Leave these for future proofing
+      jniCrossCompileOptions << JniCrossCompileOptions(nativeUtils.wpi.platforms.linuxarm64)
+      sources {
+        cpp {
+          source {
+            srcDirs 'src/main/driver/cpp'
+            include '**/*.cpp'
+          }
+          exportedHeaders {
+            srcDirs 'src/main/driver/include'
+          }
+        }
+      }
+
+      binaries.all {
+        // The driver resolves libethercat with dlopen()/dlsym() at runtime,
+        // so it needs -ldl on every Linux target: the linux* platforms plus
+        // the systemcore cross platform (platform name "systemcore",
+        // classifier "linuxsystemcore").
+        def platformName = it.targetPlatform.name
+        if (platformName.startsWith('linux') || platformName == 'systemcore') {
+          it.linker.args.add('-ldl')
+        }
+      }
+    }
+  }
+}
+
+apply from: 'publish.gradle'
+
+wrapper {
+  gradleVersion = '9.4.1'
+}
