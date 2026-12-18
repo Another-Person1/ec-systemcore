@@ -1,111 +1,196 @@
-# Systemcore IPK
+# EtherCAT for Systemcore
 
-## Scope and limits
+This package brings IgH EtherCAT Master 1.6.13 to the FRC Systemcore. It
+includes the kernel modules, the `ethercat` command, the C library and headers,
+and a systemd service. It uses the generic Ethernet driver (`ec_generic`).
 
-Packages IgH EtherCAT 1.6.13 for the FRC Systemcore (Raspberry Pi CM5,
-aarch64, Limelight OS), using only the generic Ethernet driver (`ec_generic`).
-EtherCAT outputs are **NOT tied to FRC enable/disable, brownout or comms loss**.
-Provide appropriate application and hardware safety behavior.
-There is one IPK per hardware variant and OS release; rebuild after every OS
-update. `preinst` refuses a kernel release other than the one the modules were
-built for, and refuses to install while the master is loaded. It has not been
-confirmed that the web UI's package manager runs `preinst`, so `postinst` repeats
-the kernel check. Alpha and beta of the same OS release share a kernel release, so
-this check does not catch installing the wrong variant.
+> [!IMPORTANT]
+> EtherCAT outputs do not follow FRC enable and disable, brownout, or loss of
+> communications. The package provides no actuator control or heartbeat. For
+> competition use, use it only for purposes other than controlling actuators
+> and follow the current season's FRC Game Manual.
 
-> [!NOTE]
-> The package deliberately has no actuator control and no heartbeat. It is intended
-> for competition use as long as it is not used to control actuators and the rest of
-> the current season's FRC Game Manual is followed. Check the current manual and other official sources during the season.
+## Choose the right package
 
-## Status: working proof of concept
+The current packages are for Limelight OS 2027.1.0. Pick the IPK for your
+hardware:
 
-On 2026-11-21 the beta IPK was tested on a physical Systemcore (beta OS image,
-release 18) with a Realtek USB Ethernet adapter. The web UI installed the IPK,
-`ec_master` and `ec_generic` loaded, and `ethercat.service` started. `ethercat master`
-reported the adapter attached as the main device.
+| Systemcore hardware | IPK variant | OS release |
+| --- | --- | --- |
+| Official units | `beta` | [2027.1.0 (271)](https://github.com/LimelightVision/systemcore-os-public/releases/tag/limelightosr-2027.1.0-beta-release-271) |
+| Beta units | `beta` | [2027.1.0 (271)](https://github.com/LimelightVision/systemcore-os-public/releases/tag/limelightosr-2027.1.0-beta-release-271) |
+| Alpha units (original hardware, no configuration buttons) | `alpha` | [2027.1.0 (441)](https://github.com/LimelightVision/systemcore-os-public/releases/tag/limelightosr-2027.1.0-alpha-441) |
 
-Two separate buses also work. With two Realtek USB Ethernet adapters configured as
-`MASTER0_DEVICE` and `MASTER1_DEVICE`, `ethercat master` showed Master0 and Master1,
-each with its own adapter attached.
+Limelight publishes one image for official and beta units, so both use the
+`beta` IPK.
 
-Not yet tested: EtherCAT slaves on the bus (`ethercat slaves`), the redundant ring
-(`MASTER0_BACKUP`), and the alpha IPK on hardware.
+The kernel modules require the exact kernel release they were built for.
+Packages with `sc18` in the version are for OS release 18 and are incompatible
+with 2027.1.0. Get or build a matching IPK after every OS update.
 
-## Build locally
+Alpha and beta can share the same kernel release, so the installer's kernel
+check cannot tell those packages apart. Check the variant in the filename
+before uploading it.
 
-With Docker Desktop using Linux containers on an x86-64 host and PowerShell 7:
+In the repository's **Actions** tab, download the artifact from a successful
+**Systemcore IPK** run. You can also [build the package locally](#build-locally).
 
-```powershell
-./systemcore/docker-build.ps1 beta
-```
+## Install and configure
 
-Use `alpha` for alpha hardware. Output is `dist/ethercat-igh_<version>_<variant>.ipk`.
-Versions use `<upstream>-sc<os release>.<pkg rev>`, for example `1.6.13-sc18.2`.
-The build clones **committed HEAD** of the upstream sources with LF endings;
-uncommitted source edits are excluded, but packaging helpers from `systemcore/`
-are used directly. The repository is mounted read-only. SDK/kernel downloads and
-extractions persist in the `ec-systemcore-cache` Docker volume.
+1. If you're replacing an installed package, stop the service as root:
 
-Alternatively, on x86-64 Linux with glibc >= 2.38 (Ubuntu 24.04), install the
-packages listed in `Dockerfile` and run `bash systemcore/build.sh beta`.
-`SC_CACHE`, `SC_WORK`, `SC_OUT` and `JOBS` override cache, work, output and job count.
-Work directories are retained for logs; remove old ones when no longer needed.
+   ```sh
+   systemctl stop ethercat.service
+   ```
 
-## Build in GitHub Actions
+   The pre-install hook rejects the install if `ec_master` is still loaded.
+   Both install hooks check the kernel release, since the web UI may skip the
+   pre-install hook.
 
-Push to `main`, open a pull request, or run the Systemcore IPK workflow manually.
-Download the alpha or beta artifact. CI caches only verified download archives;
-failed builds upload available `config.log` and `build.log` files.
+2. In the Systemcore web UI, select **Add Package** and upload the matching
+   IPK. Installation leaves service startup and enablement up to you.
+3. Connect a dedicated wired Ethernet adapter and run `ip link` to find its
+   interface name.
+4. As root, edit `/etc/ethercat.conf`. For example, if your adapter appears as
+   `ethadapt0`, use:
 
-## Bump the OS release
+   ```sh
+   MASTER0_DEVICE="ethadapt0"
+   UPDOWN_INTERFACES="ethadapt0"
+   DEVICE_MODULES="generic"
+   ```
 
-Edit `releases.env`: update `SC_OS_RELEASE` and each variant's tag, asset names
-and SHA-256 pins together, and reset `SC_PKG_REV` to 1. Bump `SC_PKG_REV` whenever
-package contents change within an OS release. Get the SHA-256 from each release asset's digest in
-`LimelightVision/systemcore-os-public` on GitHub (omit the `sha256:` prefix).
-Rebuild both variants against the new SDK and prepared kernel tree.
+   You can also identify the adapter by MAC address in `MASTER0_DEVICE`.
+   Always use the interface name in `UPDOWN_INTERFACES`. The package grants
+   EtherCAT device access to the `systemcore` group through udev.
 
-## Install
+> [!IMPORTANT]
+> Keep the onboard Ethernet port reserved for the robot network when it
+> connects to the radio. Use a separate adapter for EtherCAT. The generic
+> driver can use the onboard port on a bench where that port is free of robot
+> network traffic.
 
-Use the Systemcore web UI's **Add Package** to upload the matching IPK.
-Before replacing an installed package, run `systemctl stop ethercat.service`.
-Installation neither enables nor starts the service.
+For two independent buses, set `MASTER1_DEVICE` to the second dedicated
+adapter and list both interface names in `UPDOWN_INTERFACES`.
 
-## Configure and start
+## Start and check the service
 
-As root, edit `/etc/ethercat.conf`. Set `MASTER0_DEVICE` to the interface name
-(see `ip link`) or MAC address of a dedicated wired adapter, such as USB Ethernet.
-Set `UPDOWN_INTERFACES` to that same adapter's interface name. Never use the robot
-network interface. `DEVICE_MODULES="generic"` is already set. Device access is
-granted to group `systemcore` through udev.
-
-The package installs `/usr/sbin/ethercat-wait-device` and the drop-in
-`/etc/systemd/system/ethercat.service.d/10-systemcore.conf`. Before starting,
-the helper reads `/etc/ethercat.conf` and waits up to 30 seconds for every
-configured `MASTER<n>_DEVICE` and `MASTER<n>_BACKUP` to appear in
-`/sys/class/net`. It matches an interface name or a MAC address (ignoring the
-MAC's letter case) and stops at the first empty `MASTER<n>_DEVICE`, as
-`ethercatctl` does. This matters because `ec_generic` only uses adapters that
-already exist when it loads. Set `ETHERCAT_WAIT_SECONDS` in `/etc/ethercat.conf`
-to override the wait (an integer from 0 to 86400). The drop-in sets
-`TimeoutStartSec=60` for the whole service startup; allow time for the remaining
-startup steps when choosing a wait, and raise both for a longer wait. An empty
-`MASTER0_DEVICE` is left for `ethercatctl` to diagnose.
+Run these commands as root. The first starts the service now and enables it
+at boot.
 
 ```sh
 systemctl enable --now ethercat.service
 ethercat master
 ethercat slaves
+```
+
+Check that `ethercat master` shows the expected adapter for each master. With
+EtherCAT devices connected, use `ethercat slaves` to check which devices the
+master sees. If startup fails, check the service log and kernel messages:
+
+```sh
+journalctl -u ethercat.service -b
 dmesg
 ```
 
+### Adapter startup timing
+
+The service waits up to 30 seconds for the configured adapters before loading
+the driver. The driver can only use adapters that already exist when it
+loads.
+
+The wait helper checks each configured `MASTER<n>_DEVICE` and
+`MASTER<n>_BACKUP` in order. It matches interface names or MAC addresses and
+ignores letter case in MAC addresses. It stops at the first empty
+`MASTER<n>_DEVICE`, just as `ethercatctl` does. If `MASTER0_DEVICE` is empty,
+`ethercatctl` reports the missing setting.
+
+Set `ETHERCAT_WAIT_SECONDS` in `/etc/ethercat.conf` to change the wait. It
+accepts whole seconds from 0 to 86400. The systemd drop-in
+`/etc/systemd/system/ethercat.service.d/10-systemcore.conf` sets
+`TimeoutStartSec=60` for the entire startup. If you need a longer wait, make
+sure the systemd timeout also leaves time for the rest of startup.
+
 ## Uninstall
 
-As root, run `opkg remove ethercat-igh`. The removal hook attempts to stop the
-service and refuses to proceed if `ec_master` or `ec_generic` remains loaded,
-reporting each remaining module without forcing an unload. It then attempts to
-disable the service, except during upgrades, which preserve its enabled state.
-Module dependency and systemd refreshes after removal are best-effort.
-The package marks
-`/etc/ethercat.conf` as a configuration file for opkg to preserve local changes.
+Run as root:
+
+```sh
+opkg remove ethercat-igh
+```
+
+The removal hook attempts to stop the service. If `ec_master` or `ec_generic`
+is still loaded, it reports the remaining modules and stops the removal.
+The hook attempts to disable the service on removal. Upgrades preserve the
+service's enabled state. The package marks `/etc/ethercat.conf` as an opkg
+configuration file so opkg can preserve local edits.
+
+## What has been tested
+
+The 2027.1.0 IPKs have not been tested on hardware yet. The hardware results
+below are from OS release 18.
+
+Both alpha and beta IPKs were cross-built for Limelight OS release 18
+(kernel `6.12.112-v8-16k`).
+
+On November 21, 2026, a physical beta Systemcore running release 18 accepted
+the IPK through the web UI. Both kernel modules loaded, the service started,
+and `ethercat master` showed the attached Realtek USB Ethernet adapter. A
+second setup confirmed that two masters could each attach to their own
+Realtek USB Ethernet adapter.
+
+Hardware testing is still pending for connected EtherCAT slaves, redundant
+rings (`MASTER0_BACKUP`), and the alpha IPK.
+
+## Build the package
+
+### Build locally
+
+On an x86-64 host with Docker Desktop running Linux containers and PowerShell
+7, run this from the repository root:
+
+```powershell
+./systemcore/docker-build.ps1 beta
+```
+
+Use `beta` for official and beta units, or `alpha` for alpha units. The package is written to
+`dist/ethercat-igh_<version>_<variant>.ipk`. Versions follow
+`<upstream>-sc<os release>.<package revision>`, such as `1.6.13-sc2027.1.0.1`.
+
+The Docker build mounts the repository read-only and keeps downloaded and
+extracted SDK and kernel files in the `ec-systemcore-cache` volume.
+
+You can also build directly on x86-64 Linux with glibc 2.38 or later, such as
+Ubuntu 24.04. Install the dependencies listed in the [Dockerfile](Dockerfile),
+then run:
+
+```sh
+bash systemcore/build.sh beta
+```
+
+| Variable | Overrides |
+| --- | --- |
+| `SC_CACHE` | Download and extraction cache |
+| `SC_WORK` | Build work directory |
+| `SC_OUT` | Package output directory |
+| `JOBS` | Parallel build job count |
+
+The build checks out committed `HEAD` with LF line endings for the upstream
+source tree. It uses the packaging files directly from your working tree.
+Work directories are kept so you can inspect the build logs.
+
+### Build in GitHub Actions
+
+The [Systemcore IPK workflow](../.github/workflows/systemcore.yml) builds both
+variants on pushes to `main`, on pull requests, and when run manually.
+Download the artifact for your hardware variant from the workflow run.
+The workflow caches verified download archives and uploads available
+`config.log` and `build.log` files when a build fails.
+
+### Update the OS release
+
+Update `SC_OS_RELEASE` and both variants' tags, asset names, and SHA-256
+checksums in [`releases.env`](releases.env). Get the SDK and prepared kernel
+tree from the pinned Limelight OS release. Use each asset's digest without
+the `sha256:` prefix. Reset `SC_PKG_REV` to `1` and rebuild both variants.
+For package changes within the same OS release, increment `SC_PKG_REV`.

@@ -24,7 +24,8 @@ Limelight OS). The package ships the `ec_master` and `ec_generic` kernel modules
   `https://github.com/LimelightVision/systemcore-os-public/releases`, pinned by tag and
   SHA-256 in `systemcore/releases.env`. Never use `latest` or Raspberry Pi OS headers.
 - Kernel modules load only on the exact kernel they were built for. One IPK per hardware
-  variant (alpha, beta) and OS release; rebuild after every OS update.
+  variant (alpha, beta) and OS release; rebuild after every OS update. Official units use
+  the beta image, so the `beta` IPK covers both; there is no third variant.
 - Only the generic Ethernet driver is built. IgH has no native driver for the CM5 NIC
   (`macb`) on kernel 6.12.
 - Installing the package must not start or enable anything. The user picks a dedicated
@@ -88,6 +89,9 @@ Keep these evidence levels separate when describing results:
 2. A real cross-build that produced an IPK, with module vermagic matching the kernel release.
 3. Installation and operation on a physical Systemcore: package manager accepts the IPK,
    modules load, service starts, `ethercat master` / `ethercat slaves` work.
+
+`releases.env` pins OS 2027.1.0 (beta-release-271, alpha-441) since 2026-12-18. Level 3 has
+not been done for 2027.1.0; the results below are for release 18.
 
 As of 2026-11-12, levels 1 and 2 are done for release 18 (alpha and beta, kernel
 `6.12.112-v8-16k`), both locally in Docker and in GitHub Actions.
