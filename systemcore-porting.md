@@ -40,7 +40,7 @@ Do not use Raspberry Pi OS images, headers or kernels, and do not use unofficial
 | Hardware | Raspberry Pi CM5-based controller, aarch64 (Cortex-A76) | [LL] asset names, [WPI] opensdk `TARGET_CPU` |
 | OS | Limelight OS, built with Buildroot, systemd init | [LL], [BUILT] |
 | Kernel | 6.12.x with built-in preemption; 6.12.121 in 2027.1.0, 6.12.112 in releases 17 and 18 | [LL] |
-| Kernel release string (release 18, alpha and beta) | `6.12.112-v8-16k`, vermagic `SMP preempt_rt mod_unload modversions aarch64` | [BUILT] |
+| Kernel release string (alpha and beta) | `6.12.121-v8-16k` in 2027.1.0, `6.12.112-v8-16k` in release 18; vermagic `SMP preempt_rt mod_unload modversions aarch64` | [BUILT] |
 | Page size | **16K** (since release 10) | [LL] |
 | C/C++ | GCC 14, glibc | [LL] |
 | Other runtimes on the device | Python 3.13 with venv and pip, Java 25 (Adoptium), Docker, git, vim, `opkg-utils` | [LL] |
