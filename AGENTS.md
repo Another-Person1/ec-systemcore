@@ -14,7 +14,7 @@ Limelight OS). The package ships the `ec_master` and `ec_generic` kernel modules
 ## Rules
 
 - Do not modify upstream sources, `Kbuild.in`, `Makefile.am`, `configure.ac` or `script/`.
-  All Systemcore work lives in `systemcore/`, `.github/workflows/systemcore.yml`,
+  All Systemcore work lives in `systemcore/`, `vendordep/`, `.github/workflows/systemcore.yml`,
   `systemcore-porting.md` and this file.
 - Files under `systemcore/` must have LF line endings (enforced by `.gitattributes`).
   Scripts that run on the target (`control/*`, `ethercat-wait-device`) are POSIX `sh`;
@@ -24,13 +24,16 @@ Limelight OS). The package ships the `ec_master` and `ec_generic` kernel modules
   `https://github.com/LimelightVision/systemcore-os-public/releases`, pinned by tag and
   SHA-256 in `systemcore/releases.env`. Never use `latest` or Raspberry Pi OS headers.
 - Kernel modules load only on the exact kernel they were built for. One IPK per hardware
-  variant (alpha, beta) and OS release; rebuild after every OS update.
+  variant (alpha, beta) and OS release; rebuild after every OS update. Official units use
+  the beta image, so the `beta` IPK covers both; there is no third variant.
 - Only the generic Ethernet driver is built. IgH has no native driver for the CM5 NIC
   (`macb`) on kernel 6.12.
 - Installing the package must not start or enable anything. The user picks a dedicated
   wired interface in `/etc/ethercat.conf`; never default to the robot network interface.
 - EtherCAT outputs are not tied to FRC enable/disable, brownout or comms loss. Do not claim
-  FRC safety integration or competition legality.
+  FRC safety integration. The package deliberately has no actuator control or heartbeat.
+  The only allowed statement about competition use is the conditional one in
+  `systemcore/README.md`: not for controlling actuators, and subject to the current Game Manual.
 
 ## Layout
 
@@ -43,6 +46,7 @@ Limelight OS). The package ships the `ec_master` and `ec_generic` kernel modules
 | `systemcore/Dockerfile`, `docker-build.ps1` | Local build on Windows through Docker Desktop |
 | `.github/workflows/systemcore.yml` | Builds both variants and uploads the IPKs |
 | `systemcore-porting.md` | Generic, project-independent guide to building IPKs for Systemcore; keep it free of references to this repository |
+| `vendordep/` | WPILib Java vendordep: Java + JNI wrapper over libethercat; depends on the installed .ipk |
 
 ## How the build works (things that are easy to break)
 
@@ -71,8 +75,10 @@ Limelight OS). The package ships the `ec_master` and `ec_generic` kernel modules
 ```sh
 bash systemcore/build.sh beta         # on x86-64 Ubuntu 24.04
 bash -n systemcore/build.sh
-sh -n systemcore/control/preinst systemcore/control/postinst \
-      systemcore/control/prerm systemcore/control/postrm systemcore/ethercat-wait-device
+for f in systemcore/control/preinst systemcore/control/postinst \
+         systemcore/control/prerm systemcore/control/postrm systemcore/ethercat-wait-device; do
+    sh -n "$f"    # sh -n checks only its first file argument
+done
 ```
 
 ## Reporting
@@ -84,5 +90,19 @@ Keep these evidence levels separate when describing results:
 3. Installation and operation on a physical Systemcore: package manager accepts the IPK,
    modules load, service starts, `ethercat master` / `ethercat slaves` work.
 
+As of 2026-12-18, `releases.env` pins OS 2027.1.0 (beta-release-271, alpha-441). Levels 1 and
+2 are done for both variants in GitHub Actions (kernel `6.12.121-v8-16k`). Level 3 has not
+been done for 2027.1.0; the results below are for release 18.
+
 As of 2026-11-12, levels 1 and 2 are done for release 18 (alpha and beta, kernel
-`6.12.112-v8-16k`), both locally in Docker and in GitHub Actions. Level 3 has not been done.
+`6.12.112-v8-16k`), both locally in Docker and in GitHub Actions.
+
+As of 2026-11-21, level 3 is partly done for the beta IPK on a physical Systemcore (beta OS image, release 18) with a USB
+Ethernet adapter (Realtek, interface `ethadapt0`). The web UI accepted the IPK. `ec_master`
+and `ec_generic` load (`dmesg` shows master 1.6.13 at `92178aa`, the adapter accepted as main
+device for master 0, and the EtherCAT-IDLE thread started). `ethercat.service` starts, and
+`ethercat master` reports the device as attached. A second setup with two separate buses
+also works. Two Realtek USB Ethernet adapters were used: `ethadapt0` as `MASTER0_DEVICE` and
+`ethadapt1` as `MASTER1_DEVICE`, both listed in `UPDOWN_INTERFACES`. `ethercat master` shows
+Master0 and Master1, each with its adapter attached as main device. Not yet tested: link up
+with EtherCAT slaves connected, `ethercat slaves`, and the redundant ring (`MASTER0_BACKUP`).

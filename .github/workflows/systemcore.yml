@@ -17,9 +17,24 @@ jobs:
     env:
       SC_CACHE: ${{ github.workspace }}/.sc-cache
     steps:
-      - uses: actions/checkout@v7
+      # Actions are pinned to full commit SHAs from the official github.com/actions
+      # repositories; update the SHA and the version comment together.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - name: Static checks
+        run: |
+          bash -n systemcore/build.sh
+          # sh -n checks only its first file, so check each one separately.
+          for script in systemcore/control/preinst systemcore/control/postinst \
+              systemcore/control/prerm systemcore/control/postrm \
+              systemcore/ethercat-wait-device; do
+            sh -n "$script"
+          done
+          if git ls-files -z systemcore | xargs -0 grep -lI $'\r'; then
+            echo 'Files listed above under systemcore/ have CRLF line endings.' >&2
+            exit 1
+          fi
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -27,20 +42,29 @@ jobs:
             build-essential bc bison flex libssl-dev libelf-dev libncurses-dev \
             rsync cpio kmod autoconf automake libtool pkg-config git curl ca-certificates \
             xz-utils file
-      - uses: actions/cache@v6
+      - name: Compute download cache key
+        id: pins
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          # Hash only this variant's tag, asset names and checksums, so a
+          # SC_PKG_REV bump does not re-download unchanged archives.
+          pins=$(grep "^${VARIANT^^}_" systemcore/releases.env)
+          echo "hash=$(printf '%s\n' "$pins" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .sc-cache/downloads
-          key: systemcore-downloads-${{ matrix.variant }}-${{ hashFiles('systemcore/releases.env') }}
+          key: systemcore-downloads-${{ matrix.variant }}-${{ steps.pins.outputs.hash }}
       - name: Build IPK
         run: SC_WORK="$RUNNER_TEMP/ec-systemcore-work" bash systemcore/build.sh ${{ matrix.variant }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ethercat-igh-${{ matrix.variant }}
           path: dist/*.ipk
           if-no-files-found: error
       - name: Upload failure logs
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build-logs-${{ matrix.variant }}
           path: |

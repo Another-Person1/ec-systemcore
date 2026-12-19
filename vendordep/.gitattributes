@@ -1,0 +1,5 @@
+# Everything under vendordep/ is stored and checked out with LF line endings.
+# The gradle wrapper jar and gradlew.bat are binary / must stay untouched.
+* text=auto eol=lf
+*.jar -text
+gradlew.bat -text

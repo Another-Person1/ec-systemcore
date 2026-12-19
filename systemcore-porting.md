@@ -15,8 +15,9 @@ Every fact is tagged with where it comes from:
   on others.
 - **[UNVERIFIED]** A reasonable assumption not yet confirmed on physical hardware.
 
-Checked on 2026-11-12 against OS release 18. The OS is alpha/beta software and changes
-often; re-read the upstream README before relying on details.
+Checked on 2026-11-12 against OS release 18; release tags, hardware variants and kernel
+version updated on 2026-12-18 for OS 2027.1.0. The OS changes often; re-read the upstream
+README before relying on details.
 
 ## 1. Sources of truth
 
@@ -38,8 +39,8 @@ Do not use Raspberry Pi OS images, headers or kernels, and do not use unofficial
 |---|---|---|
 | Hardware | Raspberry Pi CM5-based controller, aarch64 (Cortex-A76) | [LL] asset names, [WPI] opensdk `TARGET_CPU` |
 | OS | Limelight OS, built with Buildroot, systemd init | [LL], [BUILT] |
-| Kernel | 6.12.x with built-in preemption; 6.12.112 since release 17 | [LL] |
-| Kernel release string (release 18, alpha and beta) | `6.12.112-v8-16k`, vermagic `SMP preempt_rt mod_unload modversions aarch64` | [BUILT] |
+| Kernel | 6.12.x with built-in preemption; 6.12.121 in 2027.1.0, 6.12.112 in releases 17 and 18 | [LL] |
+| Kernel release string (alpha and beta) | `6.12.121-v8-16k` in 2027.1.0, `6.12.112-v8-16k` in release 18; vermagic `SMP preempt_rt mod_unload modversions aarch64` | [BUILT] |
 | Page size | **16K** (since release 10) | [LL] |
 | C/C++ | GCC 14, glibc | [LL] |
 | Other runtimes on the device | Python 3.13 with venv and pip, Java 25 (Adoptium), Docker, git, vim, `opkg-utils` | [LL] |
@@ -56,8 +57,9 @@ Consequences for porting:
 - **16K pages.** Prebuilt aarch64 binaries that assume 4K pages can fail (allocators such as
   older jemalloc, anything with 4K-aligned ELF segments or hard-coded `mmap` alignment).
   Build from source with the SDK, and never hard-code the page size; use `sysconf(_SC_PAGESIZE)`.
-- **Two hardware variants.** Alpha (original units) and beta (units with configuration
-  buttons) get separate OS images, SDKs and kernel trees. [LL]
+- **Two image variants.** Alpha (original units) and beta (units with configuration
+  buttons) get separate OS images, SDKs and kernel trees. Official units use the beta
+  image; there is no third one. [LL] 2027.1.0
 - **OS updates replace the kernel.** Anything containing a kernel module must be rebuilt for
   every OS release and variant. Vendors do this too: CTRE publishes a CANivore IPK per OS
   release. [WPI]
@@ -74,7 +76,8 @@ Each OS release on GitHub carries these assets [LL]:
 | `limelightsystemcore[beta]-<release>.llupdate` | OTA update payload |
 | `LICENSES.txt` | Open-source licence manifest |
 
-Tags look like `limelightosr-2027.0.0-beta18-252` and `limelightosr-2027.0.0-alpha18-422`.
+Tags look like `limelightosr-2027.1.0-beta-release-271` and `limelightosr-2027.1.0-alpha-441`
+(up to release 18: `limelightosr-2027.0.0-beta18-252`).
 Download URL: `https://github.com/LimelightVision/systemcore-os-public/releases/download/<tag>/<asset>`.
 
 Pin the tag and verify the SHA-256. GitHub publishes one per asset:
@@ -363,16 +366,16 @@ packaging/
 ### `releases.env`
 
 ```sh
-SC_OS_RELEASE=18
+SC_OS_RELEASE=2027.1.0
 PKG_REV=1          # bump whenever package contents change
 
-BETA_TAG=limelightosr-2027.0.0-beta18-252
+BETA_TAG=limelightosr-2027.1.0-beta-release-271   # official and beta units
 BETA_TOOLCHAIN=systemcorebeta-aarch64-toolchain.tar.gz
 BETA_TOOLCHAIN_SHA256=<from the release asset digest>
 BETA_KERNEL=systemcorebetalinux.tar.xz          # only needed for kernel modules
 BETA_KERNEL_SHA256=<from the release asset digest>
 
-ALPHA_TAG=limelightosr-2027.0.0-alpha18-422
+ALPHA_TAG=limelightosr-2027.1.0-alpha-441
 ALPHA_TOOLCHAIN=systemcore-aarch64-toolchain.tar.gz
 ALPHA_TOOLCHAIN_SHA256=<from the release asset digest>
 ALPHA_KERNEL=systemcorelinux.tar.xz
@@ -395,21 +398,24 @@ cache=${SC_CACHE:-$HOME/.cache/systemcore-sdk}/$variant/$tag
 work=$(mktemp -d); stage=$work/stage; ctl=$work/control
 mkdir -p "$cache" "$stage" "$ctl"
 
-fetch() {  # fetch <asset> <sha256> <dest dir>; verified download, extracted once
-    local a=$1 sha=$2 dest=$3
-    [[ -f $dest/.complete ]] && return
+fetch() {  # fetch <asset> <sha256> <dest dir>; verified download, extracted once per pinned hash
+    local a=$1 sha=$2 dest=$3 r
+    # The marker holds the hash, so changing a pin re-downloads instead of reusing the old tree.
+    [[ -f $dest/.complete && $(< "$dest/.complete") == "$sha" ]] && return
     curl -fL --retry 3 -o "$cache/$a.tmp" \
         "https://github.com/LimelightVision/systemcore-os-public/releases/download/$tag/$a"
     printf '%s  %s\n' "$sha" "$cache/$a.tmp" | sha256sum -c -
     rm -rf "$dest"; mkdir -p "$dest"; tar -xf "$cache/$a.tmp" -C "$dest"; rm "$cache/$a.tmp"
+    r=$(find "$dest" -name relocate-sdk.sh -type f)   # present in the toolchain only
+    [[ -z $r ]] || (cd "$(dirname "$r")" && ./relocate-sdk.sh)
+    printf '%s\n' "$sha" > "$dest/.complete"          # written last, after everything succeeded
 }
 fetch "$(pin TOOLCHAIN)" "$(pin TOOLCHAIN_SHA256)" "$cache/toolchain"
 sdk=$(dirname "$(find "$cache/toolchain" -name relocate-sdk.sh -type f)")
-[[ -f $cache/toolchain/.complete ]] || { (cd "$sdk" && ./relocate-sdk.sh); touch "$cache/toolchain/.complete"; }
 export CROSS_COMPILE="$sdk/bin/aarch64-buildroot-linux-gnu-" PATH="$sdk/bin:$PATH"
 
 # Kernel modules only:
-# fetch "$(pin KERNEL)" "$(pin KERNEL_SHA256)" "$cache/kernel"; touch "$cache/kernel/.complete"
+# fetch "$(pin KERNEL)" "$(pin KERNEL_SHA256)" "$cache/kernel"
 # rel=$(find "$cache/kernel" -path '*/include/config/kernel.release'); KDIR=${rel%/include/config/kernel.release}
 # KREL=$(cat "$rel")
 # make -C "$KDIR" M="$PWD/module" ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" modules
@@ -528,14 +534,15 @@ jobs:
       matrix:
         variant: [alpha, beta]
     steps:
-      - uses: actions/checkout@v7
+      # Pin actions to full commit SHAs from the official github.com/actions repositories.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential bc bison flex \
             libssl-dev libelf-dev libncurses-dev rsync cpio kmod autoconf automake libtool \
             pkg-config cmake curl xz-utils file
       - run: bash packaging/build.sh ${{ matrix.variant }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ipk-${{ matrix.variant }}
           path: dist/*.ipk

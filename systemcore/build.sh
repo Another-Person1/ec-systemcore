@@ -5,6 +5,10 @@ umask 022
 die() { echo "Error: $*" >&2; exit 1; }
 [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] ||
     die 'Build on x86-64 Linux with glibc >= 2.38 (Ubuntu 24.04).'
+glibc=$(getconf GNU_LIBC_VERSION 2>/dev/null || true)
+[[ $glibc =~ ^glibc\ ([0-9]+)\.([0-9]+) ]] &&
+    (( BASH_REMATCH[1] > 2 || (BASH_REMATCH[1] == 2 && BASH_REMATCH[2] >= 38) )) ||
+    die "The SDK needs glibc >= 2.38 (Ubuntu 24.04); found: ${glibc:-unknown}."
 [[ $# == 1 ]] || die 'Usage: build.sh <alpha|beta>'
 variant=$1
 case "$variant" in alpha|beta) ;; *) die 'Variant must be alpha or beta.' ;; esac
@@ -51,22 +55,44 @@ one() {
     printf '%s\n' "${matches[0]}"
 }
 
-for kind in TOOLCHAIN KERNEL; do
-    asset=$(pin "$kind")
-    sha=$(pin "${kind}_SHA256")
-    download "$asset" "$sha"
-    tree=$trees/${kind,,}
-    if [[ ! -f $tree/.complete ]] || [[ $(cat "$tree/.complete") != "$sha" ]]; then
-        rm -rf -- "$tree"
-        mkdir -p "$tree"
-        tar -xf "$downloads/$asset" -C "$tree"
-        if [[ $kind == TOOLCHAIN ]]; then
-            relocate=$(one "$tree" -type f -name relocate-sdk.sh)
-            (cd -- "$(dirname -- "$relocate")" && ./relocate-sdk.sh)
+# Marker for an extracted tree: the archive checksum plus the tree's path,
+# because relocate-sdk.sh bakes absolute paths into the toolchain. A moved
+# cache no longer matches and is extracted again.
+marker_for() { printf '%s %s' "$(pin "$1_SHA256")" "$trees/${1,,}"; }
+tree_ready() {
+    local marker=$trees/${1,,}/.complete
+    [[ -f $marker && $(< "$marker") == "$(marker_for "$1")" ]]
+}
+
+# True when both extracted trees match the pinned checksums and location.
+trees_ready() { tree_ready TOOLCHAIN && tree_ready KERNEL; }
+
+# Builds of the same variant and tag share the downloads and extracted trees.
+# Hold a shared lock while using them and an exclusive one while changing them.
+exec 9> "$trees/.lock"
+flock -s 9
+if ! trees_ready; then
+    flock -x 9
+    for kind in TOOLCHAIN KERNEL; do
+        asset=$(pin "$kind")
+        sha=$(pin "${kind}_SHA256")
+        tree=$trees/${kind,,}
+        if ! tree_ready "$kind"; then
+            download "$asset" "$sha"
+            rm -rf -- "$tree"
+            mkdir -p "$tree"
+            tar -xf "$downloads/$asset" -C "$tree"
+            if [[ $kind == TOOLCHAIN ]]; then
+                relocate=$(one "$tree" -type f -name relocate-sdk.sh)
+                (cd -- "$(dirname -- "$relocate")" && ./relocate-sdk.sh)
+            fi
+            printf '%s\n' "$(marker_for "$kind")" > "$tree/.complete"
         fi
-        printf '%s\n' "$sha" > "$tree/.complete"
-    fi
-done
+    done
+    # Changing lock mode is not atomic, so check again under the shared lock.
+    flock -s 9
+    trees_ready || die 'SDK or kernel tree was changed by another build; run again.'
+fi
 
 relocate=$(one "$trees/toolchain" -type f -name relocate-sdk.sh)
 sdk=$(dirname -- "$relocate")
@@ -158,10 +184,12 @@ chmod 0755 "$stage" "$control"
 tar --owner=0 --group=0 --numeric-owner -czf "$work/control.tar.gz" -C "$control" .
 tar --owner=0 --group=0 --numeric-owner -czf "$work/data.tar.gz" -C "$stage" .
 ipk=$out/ethercat-igh_${version}_${variant}.ipk
-rm -f -- "$ipk"
 # Limelight's published example IPK carries debian-binary as its first member.
 printf '2.0\n' > "$work/debian-binary"
-ar r "$ipk" "$work/debian-binary" "$work/control.tar.gz" "$work/data.tar.gz"
+# Pack beside the destination and rename, so a half-written IPK never has the final name.
+rm -f -- "$ipk.$$.tmp"
+ar r "$ipk.$$.tmp" "$work/debian-binary" "$work/control.tar.gz" "$work/data.tar.gz"
+mv -f -- "$ipk.$$.tmp" "$ipk"
 ar t "$ipk"
 tar -tzf "$work/data.tar.gz"
 file "$stage/usr/bin/ethercat" "$stage/$moddir/$KREL/extra/"*.ko

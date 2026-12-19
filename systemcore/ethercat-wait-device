@@ -1,28 +1,60 @@
 #!/bin/sh
 . /etc/ethercat.conf
 
-# Let ethercatctl diagnose an unconfigured master.
-[ -n "${MASTER0_DEVICE:-}" ] || exit 0
 wait_seconds=${ETHERCAT_WAIT_SECONDS:-30}
 case "$wait_seconds" in
     *[!0-9]*|'')
-        echo 'ethercat-wait-device: ETHERCAT_WAIT_SECONDS must be a non-negative integer.' >&2
+        echo 'ethercat-wait-device: ETHERCAT_WAIT_SECONDS must be an integer from 0 to 86400.' >&2
         exit 1
         ;;
 esac
-device=$(printf '%s' "$MASTER0_DEVICE" | tr '[:upper:]' '[:lower:]')
-elapsed=0
+# Reject long values before test(1) sees them; they overflow shell integers.
+if [ "${#wait_seconds}" -gt 5 ] || [ "$wait_seconds" -gt 86400 ]; then
+    echo 'ethercat-wait-device: ETHERCAT_WAIT_SECONDS must be an integer from 0 to 86400.' >&2
+    exit 1
+fi
+
+# Collect every MASTER<n>_DEVICE and MASTER<n>_BACKUP, stopping at the first
+# empty MASTER<n>_DEVICE, as ethercatctl does. ec_generic only sees adapters
+# present when it loads, so all of them must exist before the service starts.
+pending=
+index=0
 while :; do
+    eval "main=\${MASTER${index}_DEVICE:-}"
+    [ -n "$main" ] || break
+    eval "backup=\${MASTER${index}_BACKUP:-}"
+    pending="$pending $main $backup"
+    index=$((index + 1))
+done
+# Let ethercatctl diagnose an unconfigured master.
+[ -n "$pending" ] || exit 0
+
+# True when $1 matches an interface name or, ignoring letter case, its MAC.
+present() {
+    want=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
     for entry in /sys/class/net/*; do
         [ -e "$entry" ] || continue
-        [ "${entry##*/}" != "$MASTER0_DEVICE" ] || exit 0
+        [ "${entry##*/}" != "$1" ] || return 0
         [ -r "$entry/address" ] || continue
         address=$(tr '[:upper:]' '[:lower:]' < "$entry/address")
-        [ "$address" != "$device" ] || exit 0
+        [ "$address" != "$want" ] || return 0
     done
+    return 1
+}
+
+elapsed=0
+while :; do
+    set -f
+    set -- $pending
+    set +f
+    pending=
+    for device; do
+        present "$device" || pending="$pending $device"
+    done
+    [ -n "$pending" ] || exit 0
     [ "$elapsed" -lt "$wait_seconds" ] || break
     sleep 1
     elapsed=$((elapsed + 1))
 done
-echo "ethercat-wait-device: timed out after $wait_seconds seconds waiting for MASTER0_DEVICE '$MASTER0_DEVICE' in /sys/class/net." >&2
+echo "ethercat-wait-device: timed out after $wait_seconds seconds; not found in /sys/class/net:$pending" >&2
 exit 1

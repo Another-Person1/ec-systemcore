@@ -1,0 +1,34 @@
+{
+    "fileName": "EtherCAT-IgH.json",
+    "name": "EtherCAT-IgH",
+    "version": "${version}",
+    "wpilibYear": "2027_alpha7",
+    "uuid": "2b2c57d5-d1ba-4fab-8407-beab5df7e31e",
+    "mavenUrls": [
+        "https://another-person1.github.io/ec-systemcore/maven/"
+    ],
+    "jsonUrl": "https://another-person1.github.io/ec-systemcore/EtherCAT-IgH.json",
+    "javaDependencies": [
+        {
+            "groupId": "${groupId}",
+            "artifactId": "${artifactId}-java",
+            "version": "${version}"
+        }
+    ],
+    "jniDependencies": [
+        {
+            "groupId": "${groupId}",
+            "artifactId": "${artifactId}-driver",
+            "version": "${version}",
+            "skipInvalidPlatforms": true,
+            "isJar": false,
+            "validPlatforms": [
+                "windowsx86-64",
+                "linuxx86-64",
+                "osxuniversal",
+                "linuxarm64",
+                "linuxsystemcore"
+            ]
+        }
+    ]
+}
