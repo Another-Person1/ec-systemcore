@@ -128,8 +128,9 @@ configuration file so opkg can preserve local edits.
 ## What has been tested
 
 Both alpha and beta IPKs were cross-built for Limelight OS 2027.1.0 (kernel
-`6.12.121-v8-16k`). They have not been tested on hardware yet. The hardware
-results below are from OS release 18.
+`6.12.121-v8-16k`). On a physical Systemcore running 2027.1.0, `ethercat master`
+showed the USB Ethernet adapter attached to Master0, with no EtherCAT devices
+connected.
 
 Both variants were also cross-built for Limelight OS release 18
 (kernel `6.12.112-v8-16k`).

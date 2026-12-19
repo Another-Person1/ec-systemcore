@@ -91,8 +91,11 @@ Keep these evidence levels separate when describing results:
    modules load, service starts, `ethercat master` / `ethercat slaves` work.
 
 As of 2026-12-18, `releases.env` pins OS 2027.1.0 (beta-release-271, alpha-441). Levels 1 and
-2 are done for both variants in GitHub Actions (kernel `6.12.121-v8-16k`). Level 3 has not
-been done for 2027.1.0; the results below are for release 18.
+2 are done for both variants in GitHub Actions (kernel `6.12.121-v8-16k`). Level 3 is
+partly done for 2027.1.0: on a physical Systemcore, `ethercat master` shows Master0 idle with
+a USB Ethernet adapter attached as main device (link down, no slaves connected). Not yet
+tested on 2027.1.0: link up with slaves, two buses, the redundant ring. The results below are
+for release 18.
 
 As of 2026-11-12, levels 1 and 2 are done for release 18 (alpha and beta, kernel
 `6.12.112-v8-16k`), both locally in Docker and in GitHub Actions.
