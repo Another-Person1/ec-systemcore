@@ -106,28 +106,25 @@ public class Robot extends TimedRobot {
   private EtherCATMainDevice mainDevice;
   private EtherCATDomain domain;
   private int offInValue;   // byte offset of an input PDO entry in the domain
-  private int offOutValue;  // byte offset of an output PDO entry
 
   @Override
   public void robotInit() {
     mainDevice = EtherCATMainDevice.requestMainDevice(0);   // main device 0, per /etc/ethercat.conf
     domain = mainDevice.createDomain();
 
-    // One sub device at position 1: Beckhoff EL3102 (vendor 0x2, product 0x0c1e3052), 2 analog inputs.
+    // One sub device at position 1: Beckhoff EL3102 (vendor 0x2, product 0x0c1e3052), a
+    // 2-channel analog input terminal. It is input-only, so this example only reads from it.
     SubDeviceConfig sc = mainDevice.configureSubDevice(0, 1, 0x00000002, 0x0c1e3052);
-    sc.syncManager(2, Direction.INPUT, WatchdogMode.ENABLE);    // SM2 = inputs
-    sc.syncManager(3, Direction.OUTPUT, WatchdogMode.DISABLE);  // SM3 = outputs
-    sc.pdoAssignClear(2);
-    sc.pdoAssignAdd(2, 0x1a03);                  // assign RxPDO 0x1a03 to SM2
-    sc.pdoMappingClear(0x1a03);
-    sc.pdoMappingAdd(0x1a03, 0x3101, 2, 16);     // map entry 0x3101:02 (16-bit value)
+    sc.syncManager(3, Direction.INPUT, WatchdogMode.ENABLE);   // SM3 = inputs (SM2 is outputs on EL31xx)
     sc.pdoAssignClear(3);
-    sc.pdoAssignAdd(3, 0x1603);                  // assign TxPDO 0x1603 to SM3
-    sc.pdoMappingClear(0x1603);
-    sc.pdoMappingAdd(0x1603, 0x3001, 1, 16);
+    sc.pdoAssignAdd(3, 0x1a03);                  // assign TxPDO 0x1a03 to SM3
+    sc.pdoMappingClear(0x1a03);
+    // EL3102 revision -0000-0016 and later: 0x1A03 ("AI Compact") maps only the 16-bit value
+    // per channel, 0x6000:11 = channel 1 (older revisions carry status + value per channel in
+    // 0x1A00/0x1A01). See the Beckhoff EL31xx docs, object 0x6000.
+    sc.pdoMappingAdd(0x1a03, 0x6000, 0x11, 16);  // map entry 0x6000:11 (channel 1 value, 16-bit)
 
-    offInValue = sc.registerPdoEntry(0x3101, 2, domain);   // byte offset in domain data
-    offOutValue = sc.registerPdoEntry(0x3001, 1, domain);
+    offInValue = sc.registerPdoEntry(0x6000, 0x11, domain);   // byte offset in domain data
 
     mainDevice.activate();
   }
@@ -138,8 +135,7 @@ public class Robot extends TimedRobot {
     domain.process();
 
     ByteBuffer pd = domain.data();               // direct, LITTLE_ENDIAN
-    int analogIn = pd.getShort(offInValue);      // read sensor input
-    pd.putShort(offOutValue, (short) 1234);      // write non-actuator output
+    int analogIn = pd.getShort(offInValue);      // read channel 1 (0x6000:11); the EL3102 has no outputs
 
     domain.queue();
     mainDevice.send();
