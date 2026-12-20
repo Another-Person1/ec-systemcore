@@ -101,14 +101,14 @@ the artifacts), while real EtherCAT I/O only happens on `linuxsystemcore` (the S
 ```java
 import io.github.anotherperson1.ethercat.*;
 import java.nio.ByteBuffer;
+import org.wpilib.framework.TimedRobot;
 
 public class Robot extends TimedRobot {
   private EtherCATMainDevice mainDevice;
   private EtherCATDomain domain;
   private int offInValue;   // byte offset of an input PDO entry in the domain
 
-  @Override
-  public void robotInit() {
+  public Robot() {                                 // WPILib 2027 removed robotInit(); set up in the constructor
     mainDevice = EtherCATMainDevice.requestMainDevice(0);   // main device 0, per /etc/ethercat.conf
     domain = mainDevice.createDomain();
 
